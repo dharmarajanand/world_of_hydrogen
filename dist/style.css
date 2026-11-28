@@ -385,3 +385,4 @@ html,body{width:100%;height:100%;overflow:hidden}#app{min-height:0;height:100dvh
 #app .direction-marker,#app #locations-toggle{background:color-mix(in srgb,#f1faff,#18394d var(--glass-mix))!important;color:color-mix(in srgb,#437b96,#b4e1ef var(--glass-mix))!important;border-color:color-mix(in srgb,#bfd7e3,#719caf66 var(--glass-mix))!important}
 #app .intro .zone.active .dot{box-shadow:0 0 4px 1px #29cae480,0 0 9px 3px #29cae440}
 #app .intro #day-night:disabled{opacity:1}
+.intro #key-indicator #day-night .glacier-icon{display:none}.intro #key-indicator #day-night[data-next-view="glacier"] .glacier-icon{display:block}
