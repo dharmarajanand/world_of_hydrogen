@@ -234,9 +234,16 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
   ui.addEventListener('beforexrselect',e=>e.preventDefault());
   ui.querySelector('.exit').onclick=()=>session?.end();
   move.onclick=()=>{placed=false;anchor.visible=false;move.hidden=true;message('Tap a surface to place the city again.');};
+  const notice=document.createElement('div');
+  notice.className='view-notice';notice.setAttribute('role','status');document.body.append(notice);
+  let noticeTimer;
   async function explore3D(){
     if(session)await session.end();
     ui.hidden=true;
+    if(!panorama.hidden)closePanorama();
+    window.atlas?.reset();
+    notice.textContent='3D city view';
+    clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>{notice.textContent='';},2000);
     document.querySelector('#view-3d').focus();
   }
   ui.querySelector('.flat').onclick=explore3D;

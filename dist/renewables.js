@@ -335,7 +335,7 @@ function addHydrogenTank(truck,depth,back){
   const radius=.68;
   const shell=new THREE.CylinderGeometry(radius,radius,depth,64);
   shell.rotateX(Math.PI/2);
-  const finish=new THREE.MeshPhysicalMaterial({color:'#f7f6f2',roughness:.56,metalness:.08,transmission:.055,thickness:.27,clearcoat:.8,clearcoatRoughness:.21});
+  const finish=new THREE.MeshPhysicalMaterial({color:'#f7f6f2',roughness:.56,metalness:.08,clearcoat:.8,clearcoatRoughness:.21});
   part(shell,finish,0,1.38,back+depth/2,truck);
   const inner=part(new THREE.CylinderGeometry(.42,.42,depth-.16,48),'#e6e8e6',0,1.18,back+depth/2,truck);
   inner.rotation.x=Math.PI/2;
@@ -708,7 +708,7 @@ for(const z of[7.27,8.73]){footbridgeRail([eastEscalatorArrivalX,footbridgeDeckH
 // Fresh, full-size escalator module. All geometry is built in physical dimensions, never squeezed.
 const stationEscalatorCanopies=[],stationOuterAccessGroups=[],stationEscalatorLanding=.9;
 const escalatorRise=footbridgeDeckHeight-.575,stationEscalatorRun=escalatorRise/Math.tan(Math.PI/6)+stationEscalatorLanding*2;
-const escalatorGlassMaterial=new THREE.MeshPhysicalMaterial({color:'#addbff',transmission:.86,thickness:.12,ior:1.48,roughness:.105,metalness:0,clearcoat:1,clearcoatRoughness:.075,side:THREE.DoubleSide,depthWrite:true});
+const escalatorGlassMaterial=new THREE.MeshPhysicalMaterial({color:'#addbff',transparent:true,opacity:.27,roughness:.105,metalness:0,clearcoat:1,clearcoatRoughness:.075,side:THREE.DoubleSide,depthWrite:false});
 const escalatorHandrailMaterial=new THREE.MeshStandardMaterial({color:'#202c33',roughness:.63,metalness:.02}),escalatorTrimMaterial=new THREE.MeshStandardMaterial({color:'#b7cbd5',roughness:.3,metalness:.65});
 function escalatorElevation(u,base){return base+escalatorRise*THREE.MathUtils.clamp((u-stationEscalatorLanding)/(stationEscalatorRun-2*stationEscalatorLanding),0,1);}
 function freshEscalator(assembly,base){
@@ -1038,7 +1038,7 @@ const refineryOperationsBuilding=box(11.6,4.2,14.2,'#f8fdff',120,2.26,34,refiner
 for(const z of[28.5,30.8,33.1,35.4,37.7,40])box(.035,1.5,1.15,'#9acbdc',114.18,1.7,z,refineryEquipment);const refinerySign=westSign(refineryEquipment,'OIL REFINERY',114.12,3.4,34,9);refinerySign.name='Uniform industrial oil refinery sign';Object.assign(refinerySign.userData,{uniformIndustrialSign:true,width:9,height:1.5,naturalTextAspect:true});
 const loading=new THREE.Group();loading.name='Refinery tanker loading bay';refineryEquipment.add(loading);for(const x of[126.9,136.9])for(const z of[36.3,40.3])box(.14,3.1,.14,'#b0cedc',x,1.71,z,loading);box(10.7,.16,4.8,'#e9f5fa',131.9,3.34,38.3,loading);box(10.7,.18,.14,'#6bc2d2',131.9,3.27,40.67,loading);refineryUnits.loading.push(loading);
 const loadingMeter=box(.6,1.65,.6,'#d2e7f0',131.4,.9975,37.3,refineryEquipment);loadingMeter.name='Refinery loading metering connection';refineryUnits.ports.push(loadingMeter);box(.8,.06,.8,'#a8c9d8',131.4,.1775,37.3,refineryEquipment);
-function refineryTanker(x,z){const truck=new THREE.Group();truck.name='Refinery product tanker';truck.position.set(x,.16,z);truck.rotation.y=Math.PI/2;refineryEquipment.add(truck);box(1.1,.18,4.3,'#7e9eae',0,.45,0,truck);box(1.2,1.0,1.0,'#f7fcff',0,1.0,1.6,truck);box(.95,.4,.025,'#3b6b82',0,1.14,2.13,truck);const oilShell=new THREE.MeshPhysicalMaterial({color:'#b5c7cf',metalness:.32,roughness:.53,transmission:.035,thickness:.24,clearcoat:.75,clearcoatRoughness:.22});const tank=part(new THREE.CylinderGeometry(.56,.56,2.8,8),oilShell,0,1.2,-.55,truck);tank.rotation.x=Math.PI/2;for(const dz of[-1.95,.85]){const end=part(new THREE.SphereGeometry(.56,8,4),oilShell,0,1.2,dz,truck);end.scale.z=.2;}for(const dz of[-1.4,.3]){const band=cyl(.57,.1,'#8dcbdc',0,1.2,dz,truck);band.rotation.x=Math.PI/2;}for(const dx of[-.62,.62])for(const dz of[-1.4,0,1.5]){const wheel=cyl(.23,.13,'#496c7e',dx,.23,dz,truck);wheel.rotation.z=Math.PI/2;}return truck;}refineryTanker(131.4,38.3);
+function refineryTanker(x,z){const truck=new THREE.Group();truck.name='Refinery product tanker';truck.position.set(x,.16,z);truck.rotation.y=Math.PI/2;refineryEquipment.add(truck);box(1.1,.18,4.3,'#7e9eae',0,.45,0,truck);box(1.2,1.0,1.0,'#f7fcff',0,1.0,1.6,truck);box(.95,.4,.025,'#3b6b82',0,1.14,2.13,truck);const oilShell=new THREE.MeshPhysicalMaterial({color:'#b5c7cf',metalness:.32,roughness:.53,clearcoat:.75,clearcoatRoughness:.22});const tank=part(new THREE.CylinderGeometry(.56,.56,2.8,8),oilShell,0,1.2,-.55,truck);tank.rotation.x=Math.PI/2;for(const dz of[-1.95,.85]){const end=part(new THREE.SphereGeometry(.56,8,4),oilShell,0,1.2,dz,truck);end.scale.z=.2;}for(const dz of[-1.4,.3]){const band=cyl(.57,.1,'#8dcbdc',0,1.2,dz,truck);band.rotation.x=Math.PI/2;}for(const dx of[-.62,.62])for(const dz of[-1.4,0,1.5]){const wheel=cyl(.23,.13,'#496c7e',dx,.23,dz,truck);wheel.rotation.z=Math.PI/2;}return truck;}refineryTanker(131.4,38.3);
 for(const x of[126.9,136.9])box(.055,.012,4.6,'#ddcc88',x,.19,38.3,welding);
 // One continuous paved network: entrance, west access, south lane and loading apron.
 const refineryRoadOutline=[[105.2,13.8],[113.5,13.8],[113.5,41.7],[126.4,41.7],[126.4,35.9],[137.4,35.9],[137.4,41.7],[154.8,41.7],[154.8,43.1],[105.2,43.1],[105.2,28.2],[102.95,28.2],[102.95,21.8],[105.2,21.8]],refineryRoadShape=new THREE.Shape();refineryRoadOutline.forEach(([x,z],i)=>i?refineryRoadShape.lineTo(x,-z):refineryRoadShape.moveTo(x,-z));refineryRoadShape.closePath();const refineryRoadGeometry=new THREE.ExtrudeGeometry(refineryRoadShape,{depth:.025,bevelEnabled:false,steps:1});refineryRoadGeometry.rotateX(-Math.PI/2);const refinerySouthRoad=part(refineryRoadGeometry,'#46545e',0,.1475,0,welding);refinerySouthRoad.name='Oil refinery south service road';Object.assign(refinerySouthRoad.userData,{connectedToWestAccess:true,southServiceRoad:true,continuousRoadNetwork:true,connectedLoadingApron:true});
@@ -1850,10 +1850,17 @@ const zones=[
 {name:'Aviation hub',viewPosition:[96.27361,18.00394,-80.04187],viewTarget:[38.50569,8.7579,-47.76566],key:'airport',x:airportMarkerAnchor.x,z:airportMarkerAnchor.z,y:airportMarkerAnchor.y,color:'#3d9ec4',copy:'A glazed departure hall with a rooftop control tower and retracting boarding bridge. Two planes alternate East-to-West departures and West-to-East arrivals, circling within the city at low altitude.'}
 ];
 let selected=-1,tween=null,explicitFocus=false,cameraPanStart=null,cameraInputActive=false;const home={position:new THREE.Vector3(),target:new THREE.Vector3()};const pickable=[];
-// Fit the complete city on every load and overview reset, reserving room for the interface.
-// Fit occupied districts rather than empty floor corners, sky or distant sea.
-const overviewPoints=[];scene.updateMatrixWorld(true);const overviewExcluded=new Set([...freightTrains,...cars.map(car=>car.group),...waterBubbles.map(b=>b.mesh),...waterStreaks.map(s=>s.mesh)]);
-for(const district of Object.values(groups))district.traverse(object=>{if(!object.isMesh)return;for(let ancestor=object;ancestor;ancestor=ancestor.parent)if(overviewExcluded.has(ancestor)||ancestor.userData.ring)return;if(!object.geometry.boundingBox)object.geometry.computeBoundingBox();const bounds=object.geometry.boundingBox.clone().applyMatrix4(object.matrixWorld);if(!bounds.isEmpty())for(const x of[bounds.min.x,bounds.max.x])for(const y of[bounds.min.y,bounds.max.y])for(const z of[bounds.min.z,bounds.max.z])overviewPoints.push(new THREE.Vector3(x,y,z));});for(const point of[[-86,0,6],[-74,0,7],[61,0,-56],[102,0,-56],[103,0,49],[106,0,53],[-33,0,29]])overviewPoints.push(new THREE.Vector3(...point));let overviewViewport;
+// Batched geometry replaces these hidden static leaves in every view.
+{
+ const replaced=[];
+ scene.traverse(mesh=>{
+  if(mesh.isMesh && !mesh.visible && !mesh.children.length &&
+     (mesh.userData.staticBatchSource || mesh.userData.replacedByJoinedLandscape)) replaced.push(mesh);
+ });
+ for(const mesh of replaced) mesh.removeFromParent();
+}
+scene.updateMatrixWorld(true);
+let overviewViewport;
 // Opening composition calibrated from the user's preferred browser screenshot.
 const openingView={position:new THREE.Vector3(226.836036,93.004020,113.011446),target:new THREE.Vector3(87.398419,2,38.493654),aspect:1790/1272};
 function fitHome(){const width=innerWidth,height=innerHeight;overviewViewport={left:-1,right:1,top:1,bottom:-1};const scale=Math.max(1,openingView.aspect/camera.aspect);home.target.copy(openingView.target);home.position.copy(openingView.position).sub(openingView.target).multiplyScalar(scale).add(openingView.target);controls.maxDistance=Math.max(1200,home.position.distanceTo(home.target)*1.8);}
@@ -1971,7 +1978,7 @@ function advanceImmersiveWorld(now,dt){
 function startWorldAnimation(){if(worldAnimationStarted)return;worldAnimationStarted=true;controls.autoRotate=false;controls.autoRotateSpeed=0;clearCameraInertia();renderer.setAnimationLoop(animate);}
 async function finishBoot(){
  if(!globalThis.atlasBoot){document.querySelector('#loading').hidden=true;return;}
- await bootStep(86,'Preparing the sketch view');await wireframeView?.prepare();
+ await bootStep(86,'Preparing the city view');
 await setSceneView(new URLSearchParams(location.search).get('view') || 'day');
  const now=performance.now();updateTraffic(0);updateNorthernTraffic(0);updateRefuelling(0);updateTrain(0);updateAirport(0);updateHarbour(now);updateHarbourTraffic(0);updateSea(now);updateFactorySmoke(now);updateWater(0);updateWaterBubbles(0);updateCurrent(0);
  await bootStep(88,'Preparing lighting and materials');
@@ -1985,7 +1992,7 @@ await setSceneView(new URLSearchParams(location.search).get('view') || 'day');
  try{for(const mesh of warmMeshes)mesh.visible=false;renderer.shadowMap.needsUpdate=false;renderer.setScissor(0,0,1,1);renderer.setScissorTest(true);
   for(let offset=0;offset<warmMeshes.length;offset+=48){const batch=warmMeshes.slice(offset,offset+48);for(const mesh of batch)mesh.visible=true;const started=performance.now();renderer.render(scene,camera);cityAssembly.warmup.maxBatchMs=Math.max(cityAssembly.warmup.maxBatchMs,performance.now()-started);for(const mesh of batch)mesh.visible=false;cityAssembly.warmup.batches++;await bootStep(88+5*Math.min(1,(offset+48)/warmMeshes.length),'Preparing city graphics');}
  }finally{for(const mesh of warmMeshes)mesh.visible=true;renderer.shadowMap.needsUpdate=shadowPending;renderer.setScissor(oldScissor);renderer.setScissorTest(oldScissorTest);}
- await wireframeView?.warmup(renderer,camera);
+ 
  await bootStep(94,'Drawing the complete city');
  camera.updateMatrixWorld(true);for(const zone of zones){const projected=new THREE.Vector3(zone.x,zone.y,zone.z).project(camera);placeScreenLabel(zone.el,(projected.x*.5+.5)*innerWidth,(-projected.y*.5+.5)*innerHeight+(zone.labelOffsetY??0),false,0);zone.el.style.display=projected.z>1?'none':'';}updateDirections(0);updateZoneFocus();updateStationClock();
  renderer.render(scene,camera);
