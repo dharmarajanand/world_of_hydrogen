@@ -13,7 +13,7 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
   const handheld=appleMobile||matchMedia('(pointer:coarse)').matches;
   let quickLook;
   function installQuickLook(){
-    quickLook=document.createElement('a');quickLook.rel='ar';quickLook.href='./assets/hydrogen-city.usdz';
+    quickLook=document.createElement('a');quickLook.rel='ar';quickLook.href='./assets/hydrogen-city.usdz?v=city-motion-2';
     quickLook.id='view-ar';quickLook.setAttribute('aria-label','AR');quickLook.title='AR';
     const image=document.createElement('img');image.alt='';
     const icon=arButton.querySelector('svg').cloneNode(true);icon.setAttribute('xmlns','http://www.w3.org/2000/svg');icon.setAttribute('stroke','#387f9b');
@@ -134,7 +134,27 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
   };
   look.onlostpointercapture=look.onpointercancel=e=>{pointers.delete(e.pointerId);};
   document.addEventListener('visibilitychange',gaze.reset);
+  function requestTourFullscreen(){
+    const root=document.documentElement;
+    if(document.fullscreenElement||document.webkitFullscreenElement)return;
+    const request=root.requestFullscreen||root.webkitRequestFullscreen;
+    if(!request)return;
+    try{
+      Promise.resolve(request.call(root,{navigationUI:'hide'}))
+        .then(()=>{tourFullscreen=true;}).catch(()=>{});
+    }catch{}
+  }
+  function exitTourFullscreen(){
+    if(tourFullscreen&&(document.fullscreenElement||document.webkitFullscreenElement)){
+      Promise.resolve((document.exitFullscreen||document.webkitExitFullscreen).call(document)).catch(()=>{});
+    }
+    tourFullscreen=false;
+  }
+  for(const dialog of [vrQR,qr]){
+    dialog.addEventListener('close',()=>{if(panorama.hidden)exitTourFullscreen();});
+  }
   function openPanorama(){
+    requestTourFullscreen();
     if(vrQR.open)vrQR.close();
     leaveTour();ui.hidden=true;panorama.hidden=false;
     panorama.classList.add('split-view');document.body.classList.add('panorama-open');
@@ -143,13 +163,9 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
     const hint=panorama.querySelector('.vr-motion');hint.hidden=true;
     function denied(){hint.hidden=false;hint.textContent='Drag to look around. To use head movement, allow motion access when you reopen VR.';}
     if(window.DeviceOrientationEvent?.requestPermission)window.DeviceOrientationEvent.requestPermission().then(result=>{if(result!=='granted')denied();},denied);
-    const root=document.documentElement;
-    if(!(document.fullscreenElement||document.webkitFullscreenElement)&&(document.fullscreenEnabled||document.webkitFullscreenEnabled)){
-      try{Promise.resolve((root.requestFullscreen||root.webkitRequestFullscreen).call(root)).then(()=>tourFullscreen=true).catch(()=>{});}catch{}
-    }
   }
   function closePanorama(){
-    if(tourFullscreen&&(document.fullscreenElement||document.webkitFullscreenElement))Promise.resolve((document.exitFullscreen||document.webkitExitFullscreen).call(document)).catch(()=>{});
+    exitTourFullscreen();
     pointers.clear();tourFullscreen=false;flight=null;gaze.reset();gaze.group.removeFromParent();panelLayer.removeFromParent();hideBoard();
     window.removeEventListener('deviceorientation',orient);
     panorama.hidden=true;document.body.classList.remove('panorama-open');window.atlasNarration?.stop();
@@ -436,10 +452,10 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
   vrButton.onclick=()=>{
     if(supported.has('immersive-vr'))void enter('immersive-vr');
     else if(handheld)openPanorama();
-    else vrQR.showModal();
+    else {requestTourFullscreen();vrQR.showModal();}
   };
   arButton.onclick=()=>{
-    if(supported.has('immersive-ar'))void enter('immersive-ar');else qr.showModal();
+    if(supported.has('immersive-ar'))void enter('immersive-ar');else {requestTourFullscreen();qr.showModal();}
   };
   async function detect(){
     arButton.disabled=vrButton.disabled=true;
