@@ -13,7 +13,7 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
   const handheld=appleMobile||matchMedia('(pointer:coarse)').matches;
   let quickLook;
   function installQuickLook(){
-    quickLook=document.createElement('a');quickLook.rel='ar';quickLook.href='./assets/hydrogen-city.usdz?v=city-motion-2';
+    quickLook=document.createElement('a');quickLook.href='./ar.html';
     quickLook.id='view-ar';quickLook.setAttribute('aria-label','AR');quickLook.title='AR';
     const image=document.createElement('img');image.alt='';
     const icon=arButton.querySelector('svg').cloneNode(true);icon.setAttribute('xmlns','http://www.w3.org/2000/svg');icon.setAttribute('stroke','#387f9b');
@@ -24,17 +24,25 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
     arButton.disabled=pending||!!session||(!supported.has('immersive-ar')&&handheld);
     vrButton.disabled=pending||!!session;
   }
+  const glassStyle=document.createElement('link');
+  glassStyle.rel='stylesheet';glassStyle.href=new URL('./ar-glass.css',import.meta.url).href;
+  document.head.append(glassStyle);
+  const arHeading='Explore the Hydrogen City in Augmented Reality';
+  const tourIcon=mode=>Object.assign(document.createElement('img'),{className:'ar-tour-icon',src:'./assets/icon-'+mode+'.svg',alt:''});
   const qr=document.createElement('dialog');
-  qr.className='ar-handoff';
-  qr.setAttribute('aria-label','Explore Hydrogen City in augmented reality');
-  qr.innerHTML='<form method="dialog"><h2>Explore Hydrogen City in augmented reality</h2><p>Scan to explore the city on your floor or table.</p><img src="./Hydrogen%20City%20XR%20QR.png" alt="QR code for Hydrogen City on mobile" width="224" height="224"><a href="https://dharmarajanand.github.io/world_of_hydrogen/?xr=ar">Open mobile link</a><button>Close</button></form>';
+  qr.className='ar-handoff ar-tour-glass';
+  qr.setAttribute('aria-label',arHeading);
+  qr.innerHTML='<form method="dialog"><h2></h2><p>Scan to explore the city on your floor or table.</p><img src="./Hydrogen%20City%20XR%20QR.png" alt="QR code for Hydrogen City on mobile" class="tour-qr" width="224" height="224"><a href="https://dharmarajanand.github.io/world_of_hydrogen/?xr=ar">Open mobile link</a><button>Close</button></form>';
+  qr.querySelector('h2').textContent=arHeading;
+  qr.querySelector('form').prepend(tourIcon('ar'));
   overlay.after(qr);
   const vrLink='https://dharmarajanand.github.io/world_of_hydrogen/?xr=vr';
   const vrQR=document.createElement('dialog');
-  vrQR.className='ar-handoff';
+  vrQR.className='ar-handoff ar-tour-glass';
   vrQR.setAttribute('aria-label','Virtual reality tour');
-  vrQR.innerHTML='<form method="dialog"><h2 class="vr-qr-title">Virtual reality tour</h2><p>No VR device connection found. Scan the code below.</p><img src="./hydrogen-vr-qr.png" width="224" height="224" alt="VR tour QR code"><a>Open the VR tour link</a><button type="button" class="here">View VR tour here</button><button type="submit" class="vr-qr-close" aria-label="Close VR panel">×</button></form>';
+  vrQR.innerHTML='<form method="dialog"><h2 class="vr-qr-title">Virtual reality tour</h2><p>No VR device connection found. Scan the code below.</p><img src="./hydrogen-vr-qr.png" class="tour-qr" width="224" height="224" alt="VR tour QR code"><a>Open the VR tour link</a><button type="button" class="here">View VR tour here</button><button type="submit" class="vr-qr-close" aria-label="Close VR panel">×</button></form>';
   vrQR.querySelector('a').href=vrLink;
+  vrQR.querySelector('form').prepend(tourIcon('vr'));
   overlay.after(vrQR);
   const panorama=document.createElement('section');
   panorama.className='city-panorama';
@@ -134,15 +142,33 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
   };
   look.onlostpointercapture=look.onpointercancel=e=>{pointers.delete(e.pointerId);};
   document.addEventListener('visibilitychange',gaze.reset);
-  function requestTourFullscreen(){
+  function prepareVrShortcut(){
+    if(document.querySelector('link[rel="manifest"]'))return;
+    const manifest=document.createElement('link');
+    manifest.rel='manifest';
+    manifest.href=new URL('./vr.webmanifest',import.meta.url).href;
+    document.head.append(manifest);
+  }
+  function explainIphoneFullscreen(){
+    if(!appleMobile||panorama.hidden||navigator.standalone||matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches)return;
+    const dialog=document.createElement('dialog');
+    dialog.className='ar-handoff';
+    dialog.setAttribute('aria-label','Full-screen VR on iPhone');
+    dialog.innerHTML='<form method="dialog"><h2>Full-screen VR on iPhone</h2><p>Tap Share, then Add to Home Screen. Open Hydrogen City VR from that icon and tap Start VR to tour without the address bar.</p><button>Continue in browser</button></form>';
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+  function requestTourFullscreen(onUnavailable){
     const root=document.documentElement;
-    if(document.fullscreenElement||document.webkitFullscreenElement)return;
+    if(document.fullscreenElement||document.webkitFullscreenElement||navigator.standalone||matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches)return;
     const request=root.requestFullscreen||root.webkitRequestFullscreen;
-    if(!request)return;
+    const unavailable=()=>queueMicrotask(()=>onUnavailable?.());
+    if(!request){unavailable();return;}
     try{
       Promise.resolve(request.call(root,{navigationUI:'hide'}))
-        .then(()=>{tourFullscreen=true;}).catch(()=>{});
-    }catch{}
+        .then(()=>{tourFullscreen=true;}).catch(unavailable);
+    }catch{unavailable();}
   }
   function exitTourFullscreen(){
     if(tourFullscreen&&(document.fullscreenElement||document.webkitFullscreenElement)){
@@ -154,7 +180,8 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
     dialog.addEventListener('close',()=>{if(panorama.hidden)exitTourFullscreen();});
   }
   function openPanorama(){
-    requestTourFullscreen();
+    prepareVrShortcut();
+    requestTourFullscreen(explainIphoneFullscreen);
     if(vrQR.open)vrQR.close();
     leaveTour();ui.hidden=true;panorama.hidden=false;
     panorama.classList.add('split-view');document.body.classList.add('panorama-open');
@@ -430,9 +457,10 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
   ui.querySelector('.exit').onclick=()=>session?.end();
   move.onclick=()=>{window.atlasNarration?.stop();hideBoard();placed=false;anchor.visible=false;move.hidden=true;message('Tap a surface to place the city again.');};
   const videoDialog=document.createElement('dialog');
-  videoDialog.className='ar-handoff';
+  videoDialog.className='ar-handoff ar-tour-glass';
   videoDialog.setAttribute('aria-label','Hydrogen City 360° video');
-  videoDialog.innerHTML='<form method="dialog"><h2>Hydrogen City 360° video</h2><p role="status">The YouTube link will appear here once the video is available.</p><img hidden width="224" height="224" alt="Scan to open the Hydrogen City 360° video on YouTube"><a hidden target="_blank" rel="noopener">Watch on YouTube</a><button>Close</button></form>';
+  videoDialog.innerHTML='<form method="dialog"><h2>Hydrogen City 360° video</h2><p role="status">The YouTube link will appear here once the video is available.</p><img hidden class="tour-qr" width="224" height="224" alt="Scan to open the Hydrogen City 360° video on YouTube"><a hidden target="_blank" rel="noopener">Watch on YouTube</a><button>Close</button></form>';
+  videoDialog.querySelector('form').prepend(tourIcon('360'));
   overlay.after(videoDialog);
   videoButton.disabled=true;
   videoButton.title='360° video will be available after publication';
@@ -440,7 +468,7 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
     try{
       const response=await fetch('./youtube-video.json');if(!response.ok)return;
       const {videoId}=await response.json();if(!/^[A-Za-z0-9_-]{11}$/.test(videoId||''))return;
-      const link=videoDialog.querySelector('a'),image=videoDialog.querySelector('img');
+      const link=videoDialog.querySelector('a'),image=videoDialog.querySelector('.tour-qr');
       link.href='https://youtu.be/'+videoId;link.hidden=false;
       videoDialog.querySelector('[role=status]').textContent='Open the 360° tour on YouTube.';
       image.onload=()=>{image.hidden=false;videoDialog.querySelector('[role=status]').textContent='Scan to watch the 360° tour on your phone.';};
@@ -465,18 +493,20 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
     if(appleMobile && !supported.has('immersive-ar'))installQuickLook();
     syncButtons();
     const target=new URLSearchParams(location.search).get('xr');
+    if(target==='vr')prepareVrShortcut();
     if(target==='ar'||target==='vr'){
       const isAR=target==='ar';
       const entry=document.createElement('dialog');
-      entry.className='ar-handoff';
+      entry.className='ar-handoff ar-tour-glass';
       const form=document.createElement('form');form.method='dialog';
-      const heading=document.createElement('h2');heading.textContent=isAR?'Augmented reality tour':'Virtual reality tour';
+      const heading=document.createElement('h2');heading.textContent=isAR?arHeading:'Virtual reality tour';
       const tile=isAR?(quickLook||arButton):vrButton;
       const ready=target==='vr'||!!quickLook||supported.has('immersive-ar');
       const launch=document.createElement('button');launch.type='button';
       launch.textContent=isAR?'Start AR':'Start VR';launch.disabled=!ready;
       launch.onclick=()=>{entry.close();if(!isAR&&!supported.has('immersive-vr'))openPanorama();else tile.click();};
       const dismiss=document.createElement('button');dismiss.textContent='Return to city';
+      form.append(tourIcon(isAR?'ar':'vr'));
       form.append(heading);
       if(!ready){const hint=document.createElement('p');hint.textContent='Open this link on an AR-compatible phone.';form.append(hint);}
       form.append(launch,dismiss);entry.append(form);document.body.append(entry);
