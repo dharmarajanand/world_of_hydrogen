@@ -26,14 +26,14 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
   }
   const qr=document.createElement('dialog');
   qr.className='ar-handoff';
-  qr.setAttribute('aria-label','Place Hydrogen City in AR');
-  qr.innerHTML='<form method="dialog"><h2>Place Hydrogen City in AR</h2><p>Scan with your phone camera, then tap <strong>AR</strong>.</p><img src="./Hydrogen%20City%20XR%20QR.png" alt="QR code for Hydrogen City on mobile" width="224" height="224"><a href="https://dharmarajanand.github.io/world_of_hydrogen/?xr=ar">Open mobile link</a><button>Close</button></form>';
+  qr.setAttribute('aria-label','Explore Hydrogen City in augmented reality');
+  qr.innerHTML='<form method="dialog"><h2>Explore Hydrogen City in augmented reality</h2><p>Scan to explore the city on your floor or table.</p><img src="./Hydrogen%20City%20XR%20QR.png" alt="QR code for Hydrogen City on mobile" width="224" height="224"><a href="https://dharmarajanand.github.io/world_of_hydrogen/?xr=ar">Open mobile link</a><button>Close</button></form>';
   overlay.after(qr);
   const vrLink='https://dharmarajanand.github.io/world_of_hydrogen/?xr=vr';
   const vrQR=document.createElement('dialog');
   vrQR.className='ar-handoff';
-  vrQR.setAttribute('aria-label','View Hydrogen City in 360°');
-  vrQR.innerHTML='<form method="dialog"><h2 class="vr-qr-title">Hydrogen City in 360°</h2><p>No VR device connection found. Scan the code below.</p><img src="./hydrogen-vr-qr.png" width="224" height="224" alt="VR tour QR code"><a>Open the 360° link</a><button type="button" class="here">View here in 360°</button><button type="submit" class="vr-qr-close" aria-label="Close VR panel">×</button></form>';
+  vrQR.setAttribute('aria-label','Virtual reality tour');
+  vrQR.innerHTML='<form method="dialog"><h2 class="vr-qr-title">Virtual reality tour</h2><p>No VR device connection found. Scan the code below.</p><img src="./hydrogen-vr-qr.png" width="224" height="224" alt="VR tour QR code"><a>Open the VR tour link</a><button type="button" class="here">View VR tour here</button><button type="submit" class="vr-qr-close" aria-label="Close VR panel">×</button></form>';
   vrQR.querySelector('a').href=vrLink;
   overlay.after(vrQR);
   const panorama=document.createElement('section');
@@ -288,7 +288,7 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
   let headsetFlight=null;
   let session=null,mode=null,hits=null,placed=false,pending=false,stop=-1,firstPose=true;
   let initialHeading=0,origin=new THREE.Vector3(),savedClip=[],savedXR=false;
-  const scale=.0036,arPlanes=[];
+  const scale=.0036,arPlanes=[],modelClipPlanes=new Map();
   function message(s){status.textContent=s;}
   function paintBoard(title,body){
     const c=boardCanvas.getContext('2d'),scale=3,textX=60,padding=22;
@@ -351,8 +351,16 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
     if(!reticle.visible)return;
     anchor.position.setFromMatrixPosition(reticle.matrix);anchor.rotation.set(0,0,0);anchor.scale.setScalar(scale);world.position.set(-28,0,-9);anchor.visible=true;reticle.visible=false;placed=true;
     anchor.updateMatrixWorld(true);world.updateMatrixWorld(true);
-    const bounds=[[[1,0,0],107],[[-1,0,0],164],[[0,0,1],86],[[0,0,-1],110],[[0,1,0],.4],[[0,-1,0],43]];
+    const bounds=[[[1,0,0],107],[[-1,0,0],164],[[0,0,1],86],[[0,0,-1],110],[[0,1,0],.4],[[0,-1,0],72]];
     arPlanes.splice(0,arPlanes.length,...bounds.map(([axis,d])=>new THREE.Plane(new THREE.Vector3(...axis),d).applyMatrix4(world.matrixWorld)));
+    modelClipPlanes.clear();
+    scene.traverse(object=>{
+      for(const material of [].concat(object.material||[])){
+        for(const plane of material.clippingPlanes||[]){
+          if(!modelClipPlanes.has(plane))modelClipPlanes.set(plane,plane.clone());
+        }
+      }
+    });
     world.add(gaze.group,panelLayer);
     for(const pin of gaze.group.children)pin.scale.set(11,11*128/232,1);
     move.hidden=false;message('Tap a number to hear about that location.');
@@ -369,7 +377,7 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
     let requested;
     try{
       const ar=type==='immersive-ar';
-      if(!ar){
+      if(!ar&&!supported.has(type)){
         const available=await navigator.xr?.isSessionSupported(type);
         if(!available)throw new DOMException('Immersive VR unavailable','NotSupportedError');
         supported.add(type);
@@ -441,7 +449,23 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
     if(appleMobile && !supported.has('immersive-ar'))installQuickLook();
     syncButtons();
     const target=new URLSearchParams(location.search).get('xr');
-    if(showEntry||target==='ar'||target==='vr'){
+    if(target==='ar'||target==='vr'){
+      const isAR=target==='ar';
+      const entry=document.createElement('dialog');
+      entry.className='ar-handoff';
+      const form=document.createElement('form');form.method='dialog';
+      const heading=document.createElement('h2');heading.textContent=isAR?'Augmented reality tour':'Virtual reality tour';
+      const tile=isAR?(quickLook||arButton):vrButton;
+      const ready=target==='vr'||!!quickLook||supported.has('immersive-ar');
+      const launch=document.createElement('button');launch.type='button';
+      launch.textContent=isAR?'Start AR':'Start VR';launch.disabled=!ready;
+      launch.onclick=()=>{entry.close();if(!isAR&&!supported.has('immersive-vr'))openPanorama();else tile.click();};
+      const dismiss=document.createElement('button');dismiss.textContent='Return to city';
+      form.append(heading);
+      if(!ready){const hint=document.createElement('p');hint.textContent='Open this link on an AR-compatible phone.';form.append(hint);}
+      form.append(launch,dismiss);entry.append(form);document.body.append(entry);
+      entry.addEventListener('close',()=>entry.remove(),{once:true});entry.showModal();
+    }else if(showEntry){
       const tile=target==='vr'?vrButton:(quickLook||arButton);
       const sidebar=tile.closest('aside');
       if(sidebar && matchMedia('(max-width:900px)').matches && sidebar.dataset.open!=='true')document.querySelector('#locations-toggle').click();
@@ -520,7 +544,12 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
     }
     // Apply the physical pose only for drawing. Simulation uses original city coordinates.
     world.add(scene);
-    try{renderer.render(stage,eye);}finally{world.remove(scene);renderer.clippingPlanes=savedClip;}
+    const transformPlanes=mode==='immersive-ar'&&placed;
+    if(transformPlanes)for(const [plane,original] of modelClipPlanes)plane.copy(original).applyMatrix4(world.matrixWorld);
+    try{renderer.render(stage,eye);}finally{
+      if(transformPlanes)for(const [plane,original] of modelClipPlanes)plane.copy(original);
+      world.remove(scene);renderer.clippingPlanes=savedClip;
+    }
     return true;
   }
   return {render};
