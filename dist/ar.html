@@ -28,7 +28,7 @@
   <a class="launch" id="launch" rel="ar" hidden><img src="./assets/icon-ar.svg" width="28" height="28" alt="">Start AR</a>
   <script>
     const progress=document.getElementById('progress'),launch=document.getElementById('launch'),retry=document.getElementById('retry');
-    const digest='96d45d9c3f8060510115429b1d83ae3edc031431ac6be3292320d4da9cf1a31a';
+    const digest='db39705252550ebf881e70ee5b0129fd7b08e29b245711deb52332abdd88f8a0';
     async function prepare(){
       retry.hidden=true;
       progress.textContent='Loading the AR model…';
@@ -38,8 +38,8 @@
         const bytes=await response.arrayBuffer();
         const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
         if(Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')!==digest)throw Error();
-        const file=new File([bytes],'Hydrogen City.usdz',{type:'model/vnd.usdz+zip'});
-        launch.href=URL.createObjectURL(file);
+        
+        launch.href=response.url;
         launch.hidden=false;
         progress.hidden=true;
       }catch{
