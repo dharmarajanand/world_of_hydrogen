@@ -3,10 +3,10 @@ import {createGazeTour,drawGazeBadge} from './gaze-tour.js';
 export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overview,advanceWorld,leaveTour}) {
   const ui=document.createElement('section');
   ui.id='city-xr';
-  ui.innerHTML='<p role="status"></p><div class="active" hidden><button class="move" hidden>Move city</button><button class="exit">Exit</button></div>';
+  ui.innerHTML='<p role="status"></p><div class="active" hidden><button class="exit">Exit</button></div>';
   const overlay=document.createElement('div');
   overlay.className='xr-overlay';ui.hidden=true;overlay.append(ui);document.body.append(overlay);
-  const status=ui.querySelector('[role=status]'),active=ui.querySelector('.active'),move=ui.querySelector('.move');
+  const status=ui.querySelector('[role=status]'),active=ui.querySelector('.active');
   const arButton=document.querySelector('#view-ar'),vrButton=document.querySelector('#view-vr'),videoButton=document.querySelector('#view-video');
   const supported=new Set();
   const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -376,22 +376,8 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
     arriveAtBoard(index,now);
 
   }
-  const arPicker=new THREE.Raycaster(),arPose=new THREE.Matrix4();
-  function select(event){
-    if(mode!=='immersive-ar')return;
-    if(placed){
-      const ray=event.frame.getPose(event.inputSource.targetRaySpace,renderer.xr.getReferenceSpace());
-      if(!ray)return;
-      arPose.fromArray(ray.transform.matrix);
-      arPicker.ray.origin.setFromMatrixPosition(arPose);
-      arPicker.ray.direction.set(0,0,-1).transformDirection(arPose);
-      arPicker.camera=renderer.xr.getCamera().cameras[0];
-      if(!arPicker.camera)return;
-      const hit=arPicker.intersectObjects(gaze.group.children,false).find(h=>h.object.visible);
-      if(hit)arriveAtBoard(gaze.group.children.indexOf(hit.object),performance.now());
-      return;
-    }
-    if(!reticle.visible)return;
+  function select(){
+    if(mode!=='immersive-ar'||placed||!reticle.visible)return;
     anchor.position.setFromMatrixPosition(reticle.matrix);anchor.rotation.set(0,0,0);anchor.scale.setScalar(scale);world.position.set(-28,0,-9);anchor.visible=true;reticle.visible=false;placed=true;
     anchor.updateMatrixWorld(true);world.updateMatrixWorld(true);
     const bounds=[[[1,0,0],107],[[-1,0,0],164],[[0,0,1],86],[[0,0,-1],110],[[0,1,0],.4],[[0,-1,0],72]];
@@ -404,15 +390,13 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
         }
       }
     });
-    world.add(gaze.group,panelLayer);
-    for(const pin of gaze.group.children)pin.scale.set(11,11*128/232,1);
-    move.hidden=false;message('Tap a number to hear about that location.');
+    message('');
   }
   function cleanup(){
     headsetFlight=null;headsetDot.visible=false;panelLayer.removeFromParent();gaze.group.removeFromParent();gaze.reset();
     hits?.cancel();hits=null;session=null;mode=null;pending=false;placed=false;reticle.visible=false;hideBoard();
     window.atlasNarration?.stop();renderer.clippingPlanes=savedClip;renderer.xr.enabled=savedXR;
-    active.hidden=true;move.hidden=true;ui.hidden=true;
+    active.hidden=true;ui.hidden=true;
     syncButtons();message('Choose a view.');
   }
   async function enter(type){
@@ -455,7 +439,7 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
   }
   ui.addEventListener('beforexrselect',e=>e.preventDefault());
   ui.querySelector('.exit').onclick=()=>session?.end();
-  move.onclick=()=>{window.atlasNarration?.stop();hideBoard();placed=false;anchor.visible=false;move.hidden=true;message('Tap a surface to place the city again.');};
+
   const videoDialog=document.createElement('dialog');
   videoDialog.className='ar-handoff ar-tour-glass';
   videoDialog.setAttribute('aria-label','Hydrogen City 360° video');
@@ -567,7 +551,7 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
     if(mode==='immersive-ar'){
       if(!placed&&hits){const valid=frame.getHitTestResults(hits).map(h=>h.getPose(ref)).find(p=>p&&p.transform.matrix[5]>.90);reticle.visible=!!valid;if(valid){reticle.matrix.fromArray(valid.transform.matrix);reticle.matrixWorldNeedsUpdate=true;}}
       renderer.clippingPlanes=placed?arPlanes:[];
-      if(placed){headPoint.copy(pose.transform.position);world.worldToLocal(headPoint);sizeBoard(headPoint,now);}
+
     }else{
       if(firstPose){zones.forEach((_,i)=>loadPanelArt(i));const t=pose.transform;origin.set(t.position.x,t.position.y,t.position.z);const d=new THREE.Vector3(0,0,-1).applyQuaternion(new THREE.Quaternion(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w));initialHeading=Math.atan2(d.x,-d.z);viewpoint(-1);world.add(gaze.group,panelLayer);firstPose=false;}
       const {position,orientation}=pose.transform;

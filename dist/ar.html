@@ -22,13 +22,13 @@
 <body><main><section class="ar-tour-glass" aria-labelledby="ar-title">
   <img class="ar-tour-icon" src="./assets/icon-ar.svg" alt="">
   <h1 id="ar-title">Explore the Hydrogen City in Augmented Reality</h1>
-  <p>Place the city on a flat surface, then tap a number to hear its story.</p>
+  <p>Place the city on a flat surface and watch its trains, planes and boats in motion.</p>
   <p id="progress" role="status">Loading the AR model…</p>
   <button type="button" class="launch" id="retry" hidden>Retry download</button>
   <a class="launch" id="launch" rel="ar" hidden><img src="./assets/icon-ar.svg" width="28" height="28" alt="">Start AR</a>
   <script>
     const progress=document.getElementById('progress'),launch=document.getElementById('launch'),retry=document.getElementById('retry');
-    const digest='db39705252550ebf881e70ee5b0129fd7b08e29b245711deb52332abdd88f8a0';
+    const digest='94af9796fa58ce535aa18df6a4fcbbc9624255356762e2330a925e584d466fd4';
     async function prepare(){
       retry.hidden=true;
       progress.textContent='Loading the AR model…';
