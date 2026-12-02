@@ -181,7 +181,7 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
   }
   function openPanorama(){
     prepareVrShortcut();
-    requestTourFullscreen(explainIphoneFullscreen);
+    if(handheld)requestTourFullscreen(explainIphoneFullscreen);
     if(vrQR.open)vrQR.close();
     leaveTour();ui.hidden=true;panorama.hidden=false;
     panorama.classList.add('split-view');document.body.classList.add('panorama-open');
@@ -459,7 +459,7 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
   const videoDialog=document.createElement('dialog');
   videoDialog.className='ar-handoff ar-tour-glass';
   videoDialog.setAttribute('aria-label','Hydrogen City 360° video');
-  videoDialog.innerHTML='<form method="dialog"><h2>Hydrogen City 360° video</h2><p role="status">The YouTube link will appear here once the video is available.</p><img hidden class="tour-qr" width="224" height="224" alt="Scan to open the Hydrogen City 360° video on YouTube"><a hidden target="_blank" rel="noopener">Watch on YouTube</a><button>Close</button></form>';
+  videoDialog.innerHTML='<form method="dialog"><h2>Hydrogen City 360° video</h2><p role="status">The YouTube link will appear here once the video is available.</p><img hidden class="tour-qr" width="224" height="224" alt="Scan to open the Hydrogen City 360° video on YouTube"><a hidden>Watch on YouTube</a><button>Close</button></form>';
   videoDialog.querySelector('form').prepend(tourIcon('360'));
   overlay.after(videoDialog);
   videoButton.disabled=true;
@@ -476,14 +476,25 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
       videoButton.title='Watch the 360° video';videoButton.disabled=false;
     }catch{ /* An unpublished video has no active destination. */ }
   }
-  videoButton.onclick=()=>videoDialog.showModal();
+  let restoreVideoMusic=false;
+  videoButton.onclick=()=>{
+    videoDialog.showModal();
+    window.atlasNarration?.stop();
+    const music=window.atlasMusic;
+    restoreVideoMusic=!!music&&!music.state.muted;
+    if(restoreVideoMusic)document.querySelector('#music-toggle').click();
+  };
+  videoDialog.addEventListener('close',()=>{
+    if(restoreVideoMusic&&window.atlasMusic?.state.muted)document.querySelector('#music-toggle').click();
+    restoreVideoMusic=false;
+  });
   vrButton.onclick=()=>{
     if(supported.has('immersive-vr'))void enter('immersive-vr');
     else if(handheld)openPanorama();
-    else {requestTourFullscreen();vrQR.showModal();}
+    else vrQR.showModal();
   };
   arButton.onclick=()=>{
-    if(supported.has('immersive-ar'))void enter('immersive-ar');else {requestTourFullscreen();qr.showModal();}
+    if(supported.has('immersive-ar'))void enter('immersive-ar');else qr.showModal();
   };
   async function detect(){
     arButton.disabled=vrButton.disabled=true;

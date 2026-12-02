@@ -9,13 +9,14 @@
     @font-face{font-family:Manrope;src:url('./assets/Manrope.ttf')}
     *{box-sizing:border-box}
     body{margin:0;color:#24485a;background:radial-gradient(ellipse at 24% 28%,#b4dfdf,transparent 48%),linear-gradient(140deg,#edf7fa,#bdd8e5);font-family:Manrope,sans-serif}
-    main{min-height:100vh;min-height:100svh;display:grid;place-content:center;text-align:center;padding:1.5rem}
+    main{min-height:100vh;min-height:100svh;display:grid;place-items:center;text-align:center;padding:16px}
+    main .ar-tour-glass{width:min(360px,100%);margin:auto}
     h1{font-size:1.65rem;margin:0}
     p{max-width:30ch;margin:1rem auto 2rem}
     [hidden]{display:none!important}
     button{font:inherit;cursor:pointer}
     a{color:#126885}
-    .launch{display:inline-flex;align-items:center;justify-content:center;gap:.65rem;border-radius:1rem;padding:1rem;background:#fff;text-decoration:none;font-weight:700;margin-bottom:1.5rem}
+    .launch{display:inline-flex;align-items:center;justify-content:center;gap:.65rem;border-radius:1rem;padding:1rem;background:linear-gradient(140deg,#ffffffcf,#c5e3efb8);border:1px solid #ffffffdc;text-decoration:none;font-weight:700;margin:0 auto}
   </style>
 </head>
 <body><main><section class="ar-tour-glass" aria-labelledby="ar-title">
@@ -27,7 +28,7 @@
   <a class="launch" id="launch" rel="ar" hidden><img src="./assets/icon-ar.svg" width="28" height="28" alt="">Start AR</a>
   <script>
     const progress=document.getElementById('progress'),launch=document.getElementById('launch'),retry=document.getElementById('retry');
-    const digest='370386948791aaed0124a06fd4f4cdf5169384d1db179c376cc860cdc54cac12';
+    const digest='96d45d9c3f8060510115429b1d83ae3edc031431ac6be3292320d4da9cf1a31a';
     async function prepare(){
       retry.hidden=true;
       progress.textContent='Loading the AR model…';
@@ -49,6 +50,6 @@
     retry.onclick=prepare;
     prepare();
   </script>
-  <a href="./">Explore the 3D city</a>
+
 </section></main></body>
 </html>
