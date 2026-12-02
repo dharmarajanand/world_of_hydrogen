@@ -1,153 +1,277 @@
+import {detailMotionDuration,detailSurfaceFrames} from './detail-motion.js';
 import {createGazeTour,drawGazeBadge} from './gaze-tour.js';
 export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overview,advanceWorld,leaveTour}) {
   const ui=document.createElement('section');
   ui.id='city-xr';
-  ui.innerHTML='<style>#city-xr{position:fixed;z-index:30;right:16px;bottom:16px;width:min(340px,calc(100vw - 32px));box-sizing:border-box;background:#eff9fccf;backdrop-filter:blur(12px);color:#183c50;border:1px solid white;border-radius:15px;padding:16px;font:15px/1.4 system-ui,sans-serif}#city-xr h2{font-size:19px;margin:0 0 6px}#city-xr p{margin:0 0 12px}#city-xr button{font:inherit;border:1px solid #87acba;border-radius:7px;padding:7px 10px;background:#f5fcff;color:#164c61;margin:2px;cursor:pointer}#city-xr button:disabled{opacity:.45;cursor:default}#city-xr [hidden]{display:none}</style><h2>Hydrogen City XR</h2><p role="status">Checking immersive modes…</p><div class="entry"><button data-mode="immersive-ar" disabled>Place in AR</button><button data-mode="immersive-vr" disabled>Enter VR</button><button class="flat">Explore in 3D</button></div><div class="active" hidden><button class="move" hidden>Move city</button><button class="exit">Exit</button></div>';
+  ui.innerHTML='<p role="status"></p><div class="active" hidden><button class="move" hidden>Move city</button><button class="exit">Exit</button></div>';
   const overlay=document.createElement('div');
-  overlay.className='xr-overlay';
-  ui.hidden=!showEntry;
-  overlay.append(ui);
-  document.body.append(overlay);
-  const status=ui.querySelector('[role=status]'),entry=ui.querySelector('.entry'),active=ui.querySelector('.active'),move=ui.querySelector('.move');
-  const buttons=[...ui.querySelectorAll('[data-mode]')],supported=new Set();
+  overlay.className='xr-overlay';ui.hidden=true;overlay.append(ui);document.body.append(overlay);
+  const status=ui.querySelector('[role=status]'),active=ui.querySelector('.active'),move=ui.querySelector('.move');
+  const arButton=document.querySelector('#view-ar'),vrButton=document.querySelector('#view-vr'),videoButton=document.querySelector('#view-video');
+  const supported=new Set();
+  const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const handheld=appleMobile||matchMedia('(pointer:coarse)').matches;
+  let quickLook;
+  function installQuickLook(){
+    quickLook=document.createElement('a');quickLook.rel='ar';quickLook.href='./assets/hydrogen-city.usdz';
+    quickLook.id='view-ar';quickLook.setAttribute('aria-label','AR');quickLook.title='AR';
+    const image=document.createElement('img');image.alt='';
+    const icon=arButton.querySelector('svg').cloneNode(true);icon.setAttribute('xmlns','http://www.w3.org/2000/svg');icon.setAttribute('stroke','#387f9b');
+    image.src='data:image/svg+xml,'+encodeURIComponent(icon.outerHTML);
+    quickLook.append(image,arButton.querySelector('span').cloneNode(true));arButton.replaceWith(quickLook);
+  }
+  function syncButtons(){
+    arButton.disabled=pending||!!session||(!supported.has('immersive-ar')&&handheld);
+    vrButton.disabled=pending||!!session;
+  }
   const qr=document.createElement('dialog');
   qr.className='ar-handoff';
   qr.setAttribute('aria-label','Place Hydrogen City in AR');
-  qr.innerHTML='<form method="dialog"><h2>Place Hydrogen City in AR</h2><p>Scan with your phone camera, then tap <strong>Place in AR</strong>.</p><img src="./Hydrogen%20City%20XR%20QR.png" alt="QR code for Hydrogen City on mobile" width="224" height="224"><a href="https://dharmarajanand.github.io/world_of_hydrogen/?xr=1">Open mobile link</a><button>Close</button></form>';
+  qr.innerHTML='<form method="dialog"><h2>Place Hydrogen City in AR</h2><p>Scan with your phone camera, then tap <strong>AR</strong>.</p><img src="./Hydrogen%20City%20XR%20QR.png" alt="QR code for Hydrogen City on mobile" width="224" height="224"><a href="https://dharmarajanand.github.io/world_of_hydrogen/?xr=ar">Open mobile link</a><button>Close</button></form>';
   overlay.after(qr);
   const vrLink='https://dharmarajanand.github.io/world_of_hydrogen/?xr=vr';
   const vrQR=document.createElement('dialog');
   vrQR.className='ar-handoff';
   vrQR.setAttribute('aria-label','View Hydrogen City in 360°');
-  vrQR.innerHTML='<form method="dialog"><h2>Hydrogen City in 360°</h2><p>No VR device connection found. Scan the code below.</p><img src="./hydrogen-vr-qr.png" width="224" height="224" alt="VR tour QR code"><a>Open the 360° link</a><button type="button" class="here">View here in 360°</button><button>Close</button></form>';
+  vrQR.innerHTML='<form method="dialog"><h2 class="vr-qr-title">Hydrogen City in 360°</h2><p>No VR device connection found. Scan the code below.</p><img src="./hydrogen-vr-qr.png" width="224" height="224" alt="VR tour QR code"><a>Open the 360° link</a><button type="button" class="here">View here in 360°</button><button type="submit" class="vr-qr-close" aria-label="Close VR panel">×</button></form>';
   vrQR.querySelector('a').href=vrLink;
   overlay.after(vrQR);
   const panorama=document.createElement('section');
   panorama.className='city-panorama';
   panorama.hidden=true;
-  panorama.innerHTML='<div class="look" aria-label="Look around"></div><div class="pano-controls"><span role="status"></span><button class="next">Next stop</button><button class="headset" hidden>Enter VR</button><button class="back">Exit 360°</button></div>';
+  panorama.innerHTML='<div class="look" aria-label="Look around"></div><button class="vr-exit" aria-label="Exit VR">Exit VR</button><span class="vr-motion" hidden role="status"></span>';
   document.body.append(panorama);
-  const fullscreen=document.createElement('button');
-  fullscreen.textContent='Full screen';
-  const root=document.documentElement;
-  const canFullscreen=!!(document.fullscreenEnabled||document.webkitFullscreenEnabled);
-  const isFullscreen=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
-  let tourFullscreen=false;
-  async function enterFullscreen(){
-    if(isFullscreen()||!canFullscreen)return;
-    try{
-      if(root.requestFullscreen)await root.requestFullscreen({navigationUI:'hide'});
-      else await root.webkitRequestFullscreen();
-      tourFullscreen=true;
-    }catch{ /* The viewport-sized tour remains usable when the browser declines. */ }
-  }
-  function exitFullscreen(){
-    return document.exitFullscreen?document.exitFullscreen():document.webkitExitFullscreen?.();
-  }
-  fullscreen.hidden=!canFullscreen;
-  panorama.querySelector('.back').before(fullscreen);
-  fullscreen.onclick=async()=>{
-    try{
-      if(isFullscreen())await exitFullscreen();
-      else await enterFullscreen();
-    }catch{}
-  };
-  function syncFullscreen(){fullscreen.textContent=isFullscreen()?'Exit full screen':'Full screen';if(!isFullscreen())tourFullscreen=false;}
-  document.addEventListener('fullscreenchange',syncFullscreen);
-  document.addEventListener('webkitfullscreenchange',syncFullscreen);
   const panoCamera=new THREE.PerspectiveCamera(70,1,.1,2200);
-  panoCamera.rotation.order='YXZ';
-  const look=panorama.querySelector('.look');
-  const gaze=createGazeTour(THREE,zones),direction=new THREE.Vector3();
+  const gaze=createGazeTour(THREE,zones),direction=new THREE.Vector3(),aimUp=new THREE.Vector3();
   const stereo=new THREE.StereoCamera();stereo.aspect=.5;
-  const splitButton=document.createElement('button');
-  splitButton.textContent='Left / right eyes';splitButton.setAttribute('aria-pressed','false');
-  panorama.querySelector('.headset').before(splitButton);
   const eyes=[0,1].map(()=>{
     const pane=document.createElement('div');pane.className='tour-eye';
-    pane.innerHTML='<canvas class="gaze-dot" width="232" height="128" aria-hidden="true"></canvas><aside hidden><strong></strong><p></p></aside>';
-    panorama.insertBefore(pane,look);return pane;
+    pane.innerHTML='<canvas class="gaze-dot" width="232" height="128" aria-hidden="true"></canvas>';
+    panorama.insertBefore(pane,panorama.querySelector('.look'));return pane;
   });
-  let split=false,flight=null;
+  let flight=null,calibrated=false,tourFullscreen=false;
   const sensorOffset=new THREE.Quaternion(),sensorPose=new THREE.Quaternion(),sensorEuler=new THREE.Euler();
-  let calibrated=false;
   const vertical=new THREE.Vector3(0,0,1);
   const cameraBasis=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-Math.PI/2);
   function orient(e){
-    if(!split||flight||e.alpha==null||e.beta==null||e.gamma==null)return;
+    if(flight||pointers.size||e.alpha==null||e.beta==null||e.gamma==null)return;
     const rad=Math.PI/180;
     sensorPose.setFromEuler(sensorEuler.set(e.beta*rad,e.alpha*rad,-e.gamma*rad,'YXZ')).multiply(cameraBasis)
       .multiply(new THREE.Quaternion().setFromAxisAngle(vertical,-(screen.orientation?.angle??window.orientation??0)*rad));
     if(!calibrated){sensorOffset.copy(sensorPose).invert().premultiply(panoCamera.quaternion);calibrated=true;}
     panoCamera.quaternion.copy(sensorOffset).multiply(sensorPose);
   }
-  function setSplit(on){
-    split=on;flight=null;calibrated=false;gaze.reset();
-    panorama.classList.toggle('split-view',on);splitButton.setAttribute('aria-pressed',String(on));
-    if(on){scene.add(gaze.group);window.addEventListener('deviceorientation',orient);}
-    else{gaze.group.removeFromParent();window.removeEventListener('deviceorientation',orient);}
-    updateCard(on?panoStop:-1);
-    panorama.querySelector('[role=status]').textContent=panoStop>=0?zones[panoStop].name:on?'Aim at a number for 5 seconds':'Drag to look around';
+  let panoStop=-1;
+  function landmarkCameraPosition(zone){
+    const position=new THREE.Vector3(...zone.viewPosition);
+    return position.lerp(new THREE.Vector3(...zone.viewTarget),0.20);
   }
-  function askForMotion(){
-    if(window.DeviceOrientationEvent?.requestPermission)void window.DeviceOrientationEvent.requestPermission().catch(()=>{});
-  }
-  splitButton.onclick=()=>{
-    setSplit(!split);
-    if(split){void enterFullscreen();askForMotion();}
-  };
-  function updateCard(index){
-    for(const pane of eyes){
-      const card=pane.querySelector('aside');card.hidden=index<0;
-      if(index>=0){card.querySelector('strong').textContent=String(index+1).padStart(2,'0')+' '+zones[index].name;card.querySelector('p').textContent=zones[index].copy;}
-    }
-  }
-  document.addEventListener('visibilitychange',gaze.reset);
-  let panoStop=-1,drag=null;
-  function showStop(index){
-    flight=null;calibrated=false;gaze.reset();updateCard(index);
-    panoStop=index;
+  function showStop(index,now){
+    flight=null;calibrated=false;gaze.reset();panoStop=index;
     const zone=zones[index];
-    panoCamera.position.copy(zone?new THREE.Vector3(...zone.viewPosition):overview.position);
+    panoCamera.position.copy(zone?landmarkCameraPosition(zone):overview.position);
     panoCamera.lookAt(zone?new THREE.Vector3(...zone.viewTarget):overview.target);
-    panorama.querySelector('[role=status]').textContent=zone?zone.name:'Drag to look around';
-    window.atlasNarration?.stop();
-    if(zone)void window.atlasNarration?.play(index);
+    arriveAtBoard(index,now);
   }
+  function flightDuration(from,to){
+    return 3000+5000*THREE.MathUtils.smoothstep(from.distanceTo(to),20,150);
+  }
+  function flightEase(t){return t*t*t*(t*(6*t-15)+10);}
+  function visit(index,now){
+    if(flight||index===panoStop||!zones[index])return;
+    const zone=zones[index],destination=panoCamera.clone();
+    destination.position.copy(landmarkCameraPosition(zone));destination.lookAt(...zone.viewTarget);
+    collapseBoard(now);window.atlasNarration?.stop();
+    flight={index,start:now,duration:flightDuration(panoCamera.position,destination.position),from:panoCamera.position.clone(),to:destination.position,rotation:panoCamera.quaternion.clone(),endRotation:destination.quaternion};
+    gaze.reset();
+  }
+  const look=panorama.querySelector('.look'),pointers=new Map(),projected=new THREE.Vector3();
+  function pick(x,y){
+    const bounds=renderer.domElement.getBoundingClientRect(),half=Math.floor(bounds.width/2);
+    const right=x-bounds.left>=half,width=right?bounds.width-half:half;
+    const eye=right?stereo.cameraR:stereo.cameraL;
+    let nearest=-1,limit=22*22;
+    gaze.group.children.forEach((pin,index)=>{
+      if(!pin.visible)return;
+      projected.copy(pin.position).project(eye);
+      if(projected.z< -1||projected.z>1||Math.abs(projected.x)>1||Math.abs(projected.y)>1)return;
+      const dx=bounds.left+(right?half:0)+(projected.x+1)*width/2-x;
+      const dy=bounds.top+(1-projected.y)*bounds.height/2-y;
+      const squared=dx*dx+dy*dy;
+      if(squared<limit){nearest=index;limit=squared;}
+    });
+    if(nearest>=0)visit(nearest,performance.now());
+  }
+  function zoom(factor){
+
+    panoCamera.fov=THREE.MathUtils.clamp(panoCamera.fov*factor,30,95);
+    panoCamera.updateProjectionMatrix();
+  }
+  const separation=()=>{const [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y);};
+  look.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(Math.sign(e.deltaY)*.1));},{passive:false});
+  look.onpointerdown=e=>{
+    if(e.button!==0)return;
+
+    look.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,drag:false});
+    if(pointers.size>1)for(const p of pointers.values())p.drag=true;
+  };
+  look.onpointermove=e=>{
+    const p=pointers.get(e.pointerId);if(!p)return;
+    const pinch=pointers.size===2,oldDistance=pinch?separation():0;
+    const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+    if(pinch){const distance=separation();if(distance&&oldDistance)zoom(oldDistance/distance);return;}
+    if(pointers.size!==1||flight)return;
+    if(Math.hypot(p.x-p.startX,p.y-p.startY)>4)p.drag=true;
+    if(!p.drag)return;
+    const angles=new THREE.Euler().setFromQuaternion(panoCamera.quaternion,'YXZ');
+    const rate=panoCamera.fov*Math.PI/180/Math.max(1,look.clientHeight);
+    angles.y+=dx*rate;angles.x=THREE.MathUtils.clamp(angles.x+dy*rate,-1.55,1.55);
+    panoCamera.quaternion.setFromEuler(angles);calibrated=false;
+  };
+  look.onpointerup=e=>{
+    const p=pointers.get(e.pointerId);pointers.delete(e.pointerId);
+    if(p&&!p.drag&&Math.hypot(e.clientX-p.startX,e.clientY-p.startY)<=4)pick(e.clientX,e.clientY);
+  };
+  look.onlostpointercapture=look.onpointercancel=e=>{pointers.delete(e.pointerId);};
+  document.addEventListener('visibilitychange',gaze.reset);
   function openPanorama(){
     if(vrQR.open)vrQR.close();
-    leaveTour();ui.hidden=true;panorama.hidden=false;document.body.classList.add('panorama-open');showStop(-1);
+    leaveTour();ui.hidden=true;panorama.hidden=false;
+    panorama.classList.add('split-view');document.body.classList.add('panorama-open');
+    panoCamera.fov=70;panoCamera.updateProjectionMatrix();scene.add(gaze.group,panelLayer);showStop(-1);
+    window.addEventListener('deviceorientation',orient);
+    const hint=panorama.querySelector('.vr-motion');hint.hidden=true;
+    function denied(){hint.hidden=false;hint.textContent='Drag to look around. To use head movement, allow motion access when you reopen VR.';}
+    if(window.DeviceOrientationEvent?.requestPermission)window.DeviceOrientationEvent.requestPermission().then(result=>{if(result!=='granted')denied();},denied);
+    const root=document.documentElement;
+    if(!(document.fullscreenElement||document.webkitFullscreenElement)&&(document.fullscreenEnabled||document.webkitFullscreenEnabled)){
+      try{Promise.resolve((root.requestFullscreen||root.webkitRequestFullscreen).call(root)).then(()=>tourFullscreen=true).catch(()=>{});}catch{}
+    }
   }
   function closePanorama(){
-    if(tourFullscreen&&isFullscreen())Promise.resolve(exitFullscreen()).catch(()=>{});
-    setSplit(false);
-    panorama.hidden=true;drag=null;document.body.classList.remove('panorama-open');window.atlasNarration?.stop();
+    if(tourFullscreen&&(document.fullscreenElement||document.webkitFullscreenElement))Promise.resolve((document.exitFullscreen||document.webkitExitFullscreen).call(document)).catch(()=>{});
+    pointers.clear();tourFullscreen=false;flight=null;gaze.reset();gaze.group.removeFromParent();panelLayer.removeFromParent();hideBoard();
+    window.removeEventListener('deviceorientation',orient);
+    panorama.hidden=true;document.body.classList.remove('panorama-open');window.atlasNarration?.stop();
   }
-  vrQR.querySelector('.here').onclick=()=>{openPanorama();void enterFullscreen();};
-  panorama.querySelector('.next').onclick=()=>showStop(panoStop+1<zones.length?panoStop+1:-1);
-  panorama.querySelector('.headset').onclick=()=>{closePanorama();ui.hidden=false;void enter('immersive-vr');};
-  panorama.querySelector('.back').onclick=()=>{closePanorama();document.querySelector('#view-vr').focus();};
-  look.onpointerdown=e=>{if(drag)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY};look.setPointerCapture(e.pointerId);};
-  look.onpointermove=e=>{
-    if(!drag||e.pointerId!==drag.id)return;
-    const speed=Math.PI/Math.max(320,innerHeight);
-    panoCamera.rotation.y+=(e.clientX-drag.x)*speed;
-    panoCamera.rotation.x=THREE.MathUtils.clamp(panoCamera.rotation.x+(e.clientY-drag.y)*speed,-Math.PI/2,Math.PI/2);
-    drag.x=e.clientX;drag.y=e.clientY;
-    calibrated=false;
-  };
-  look.onlostpointercapture=()=>{drag=null;};
+  vrQR.querySelector('.here').onclick=openPanorama;
+  panorama.querySelector('.vr-exit').onclick=()=>{closePanorama();document.querySelector('#view-vr').focus();};
   const stage=new THREE.Scene(),anchor=new THREE.Group(),world=new THREE.Group();
   const eye=new THREE.PerspectiveCamera(70,1,.01,2200);
   const reticle=new THREE.Mesh(new THREE.RingGeometry(.059,.067,56).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x2bcabe,side:THREE.DoubleSide}));
   reticle.visible=false;reticle.matrixAutoUpdate=false;anchor.add(world);stage.add(anchor,reticle);
-  const boardCanvas=document.createElement('canvas');boardCanvas.width=896;boardCanvas.height=380;
+  const boardCanvas=document.createElement('canvas');boardCanvas.width=896;
   const texture=new THREE.CanvasTexture(boardCanvas);texture.colorSpace=THREE.SRGBColorSpace;
-  const board=new THREE.Mesh(new THREE.PlaneGeometry(1.15,.49),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,toneMapped:false}));
-  board.visible=false;board.renderOrder=5;stage.add(board);
+  const panelLayer=new THREE.Group();
+  panelLayer.renderOrder=9;
+  const board=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,depthTest:false,depthWrite:false,toneMapped:false}));
+  board.visible=false;board.renderOrder=9;board.center.set(.5,0);panelLayer.add(board);
+  let openBoard=-1,motion=null;
+  const measure=document.createElement('div');
+  measure.style.cssText='position:fixed;left:-10000px;top:0;visibility:hidden;contain:strict;box-sizing:border-box;pointer-events:none';
+  document.body.append(measure);
+  const artwork=document.createElement('canvas');
+  function saveArtwork(){
+    artwork.width=boardCanvas.width;artwork.height=boardCanvas.height;
+    artwork.getContext('2d').drawImage(boardCanvas,0,0);
+  }
+  function startMotion(opening,now){
+    motion?.animation.cancel();
+    const animation=measure.animate(detailSurfaceFrames(opening,artwork.width/3,artwork.height/3),
+      {duration:detailMotionDuration,easing:'linear',fill:'both'});
+    animation.pause();animation.currentTime=0;
+    motion={opening,start:now,animation,reverseFrom:null};
+  }
+  function collapseBoard(now){
+    if(!board.visible||motion?.opening===false||motion?.reverseFrom!=null)return;
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches){hideBoard();return;}
+    if(motion?.opening && now-motion.start<detailMotionDuration){
+      motion.reverseFrom=Math.max(0,now-motion.start);motion.start=now;
+    }else startMotion(false,now);
+  }
+  const panelArt=[];
+  function loadPanelArt(index){
+    if(panelArt[index])return panelArt[index];
+    const image=new Image();
+    image.onload=()=>{if(board.visible&&openBoard===index){drawPanelArt(image);saveArtwork();}};
+    image.src=new URL('./assets/vr-panels/'+String(index+1).padStart(2,'0')+'.png',import.meta.url).href;
+    panelArt[index]=image;
+    return image;
+  }
+  function drawPanelArt(image){
+    texture.dispose();boardCanvas.width=image.naturalWidth;boardCanvas.height=image.naturalHeight;
+    const c=boardCanvas.getContext('2d');
+    // Back the translucent artwork so distant number bubbles cannot show through the copy.
+    c.fillStyle='#dfecf1';c.beginPath();c.roundRect(2,2,boardCanvas.width-4,boardCanvas.height-4,51);c.fill();
+    c.drawImage(image,0,0);texture.needsUpdate=true;
+  }
+  function hideBoard(){
+    if(openBoard>=0)gaze.group.children[openBoard].visible=true;
+    motion?.animation.cancel();motion=null;openBoard=-1;board.visible=false;
+  }
+  function arriveAtBoard(index,now){
+    if(index<0){hideBoard();return;}
+    showBoard(index,now);
+    void window.atlasNarration?.play(index,()=>{
+      if(openBoard===index)collapseBoard(performance.now());
+    });
+  }
+  function showBoard(index,now){
+    hideBoard();openBoard=index;board.visible=true;
+    gaze.group.children[index].visible=false;
+    const art=loadPanelArt(index);
+    if(art.complete&&art.naturalWidth)drawPanelArt(art);
+    else{const zone=zones[index];paintBoard(String(index+1).padStart(2,'0')+'  '+zone.name,zone.copy);}
+    saveArtwork();
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)startMotion(true,now);
+  }
+  function sizeBoard(position,now){
+    if(!board.visible||openBoard<0)return;
+    const pin=gaze.group.children[openBoard];
+    const distance=pin.position.distanceTo(position);
+    const w=artwork.width/3,h=artwork.height/3;
+    let width=w,height=h,expanded=1;
+    if(motion){
+      const time=motion.reverseFrom===null?now-motion.start:motion.reverseFrom-(now-motion.start);
+      const t=THREE.MathUtils.clamp(time/detailMotionDuration,0,1);
+      motion.animation.currentTime=t*detailMotionDuration;
+      const style=getComputedStyle(measure);width=parseFloat(style.width);height=parseFloat(style.height);
+      const progress=motion.opening?t:1-t;
+      expanded=THREE.MathUtils.clamp((progress-.4)/.42,0,1);
+      const fade=THREE.MathUtils.clamp((progress-.82)/.18,0,1);
+      const c=boardCanvas.getContext('2d');
+      c.setTransform(boardCanvas.width/width,0,0,boardCanvas.height/height,0,0);
+      c.clearRect(0,0,width,height);
+      c.save();c.beginPath();c.roundRect(0,0,width,height,17);c.clip();
+      const padding=parseFloat(style.paddingLeft),top=parseFloat(style.paddingTop);
+      const orbSize=18+12*expanded,fontSize=12+8*expanded;
+      const glass=c.createLinearGradient(0,0,width,height);glass.addColorStop(0,'#f5fbfc');glass.addColorStop(1,'#dbeaf0');
+      c.fillStyle=glass;c.fillRect(0,0,width,height);c.strokeStyle='#fff';c.lineWidth=2;c.stroke();
+      c.drawImage(artwork,23*3,22*3,30*3,30*3,padding,top,orbSize,orbSize);
+      c.fillStyle='#008fb6';c.textBaseline='middle';c.font='700 '+fontSize+'px Manrope';
+      const tx=padding+orbSize+7,cy=top+orbSize/2,num=String(openBoard+1).padStart(2,'0');
+      c.fillText(num,tx,cy);
+      c.globalAlpha=THREE.MathUtils.clamp(progress/.4,0,1);
+      const titleX=tx+c.measureText(num).width+7;c.font='700 '+(13+7*expanded)+'px Manrope';
+      c.fillText(zones[openBoard].name,titleX,cy);
+      if(fade>0){c.globalAlpha=fade;c.drawImage(artwork,0,0,width,height);}
+      c.restore();texture.needsUpdate=true;
+      if((motion.reverseFrom!==null&&time<=0)||(!motion.opening&&t===1)){hideBoard();return;}
+      if(motion.opening&&t===1){motion.animation.cancel();motion=null;}
+    }
+    const unit=distance*.34/300;
+    // Match the actual gaze badge at the collapsed endpoint in both eyes.
+    const badgeWidth=pin.scale.x*220/232,badgeHeight=pin.scale.y*104/128;
+    const widthFraction=(width-62)/(w-62),heightFraction=(height-34)/(h-34);
+    board.scale.set(THREE.MathUtils.lerp(badgeWidth,w*unit,widthFraction),
+      THREE.MathUtils.lerp(badgeHeight,h*unit,heightFraction),1);
+    board.center.y=.5*(1-heightFraction);
+    board.position.copy(pin.position);board.position.y+=distance*.044*heightFraction;
+  }
   const orbCanvas=eyes[0].querySelector('.gaze-dot');
   const orb=orbCanvas.getContext('2d'),otherEye=eyes[1].querySelector('.gaze-dot').getContext('2d');
   const orbTexture=new THREE.CanvasTexture(orbCanvas);orbTexture.colorSpace=THREE.SRGBColorSpace;
+  const pointerLayer=new THREE.Group();pointerLayer.renderOrder=10;stage.add(pointerLayer);
   const headsetDot=new THREE.Sprite(new THREE.SpriteMaterial({map:orbTexture,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}));
   headsetDot.scale.set(.032*232/128,.032,1);headsetDot.center.set(64/232,.5);
   let painted=-1,paintedTarget=-2;
@@ -155,48 +279,93 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
     const step=Math.round(progress*360);
     if(step===painted&&target===paintedTarget)return;
     painted=step;paintedTarget=target;
-    drawGazeBadge(orb,target,step/360);
+    drawGazeBadge(orb,-1,target<0?null:step/360);
     otherEye.clearRect(0,0,232,128);otherEye.drawImage(orbCanvas,0,0);orbTexture.needsUpdate=true;
   }
   paintGaze(0);
-  headsetDot.renderOrder=10;headsetDot.visible=false;stage.add(headsetDot);
+  headsetDot.renderOrder=10;headsetDot.visible=false;pointerLayer.add(headsetDot);
   const headPoint=new THREE.Vector3(),headRotation=new THREE.Quaternion(),worldRay=new THREE.Vector3();
   let headsetFlight=null;
-  let session=null,mode=null,hits=null,placed=false,pending=false,stop=-1,elapsed=0,spoken=false,firstPose=true;
+  let session=null,mode=null,hits=null,placed=false,pending=false,stop=-1,firstPose=true;
   let initialHeading=0,origin=new THREE.Vector3(),savedClip=[],savedXR=false;
   const scale=.0036,arPlanes=[];
   function message(s){status.textContent=s;}
   function paintBoard(title,body){
-    const c=boardCanvas.getContext('2d');c.clearRect(0,0,896,380);c.fillStyle='rgba(231,246,251,.94)';c.beginPath();c.roundRect(4,4,888,372,27);c.fill();c.fillStyle='#08748a';c.font='bold 48px Arial';c.fillText(title,36,72,824);c.font='34px Arial';c.fillStyle='#234758';let text='',y=135;
-    for(const word of body.split(' ')){const next=text?text+' '+word:word;if(text&&c.measureText(next).width>820){c.fillText(text,36,y);y+=46;text=word;}else text=next;}c.fillText(text,36,y);texture.needsUpdate=true;
+    const c=boardCanvas.getContext('2d'),scale=3,textX=60,padding=22;
+    c.font='700 20px Manrope';
+    const width=Math.ceil(Math.max(336,textX+c.measureText(title).width+padding));
+    const lines=[];
+    let line='';
+    c.font='400 15px Manrope';
+    for(const word of body.trim().split(/\s+/)){
+      const next=line?line+' '+word:word;
+      if(line&&c.measureText(next).width>width-textX-padding){lines.push(line);line=word;}
+      else line=next;
+    }
+    if(line)lines.push(line);
+    const bodyBaseline=72,lineHeight=21;
+    const height=Math.ceil(bodyBaseline+(lines.length-1)*lineHeight+c.measureText(lines.at(-1)||'').actualBoundingBoxDescent+padding);
+    if(boardCanvas.width!==width*scale||boardCanvas.height!==height*scale){
+      texture.dispose();boardCanvas.width=width*scale;boardCanvas.height=height*scale;
+    }
+    c.setTransform(scale,0,0,scale,0,0);c.clearRect(0,0,width,height);
+    const glass=c.createLinearGradient(0,0,width,height);
+    glass.addColorStop(0,'#f7fcfd');glass.addColorStop(.48,'#e8f4f8');glass.addColorStop(1,'#cfdee6');
+    c.fillStyle=glass;c.strokeStyle='rgba(255,255,255,.91)';c.lineWidth=1.5;
+    c.beginPath();c.roundRect(1,1,width-2,height-2,17);c.fill();c.stroke();
+    const orb=c.createLinearGradient(26,25,49,48);
+    orb.addColorStop(0,'#5675aa');orb.addColorStop(.5,'#75a2b8');orb.addColorStop(1,'#85e0b7');
+    c.beginPath();c.arc(38,37,14.5,0,2*Math.PI);c.fillStyle=orb;c.fill();
+    const shine=c.createRadialGradient(32,30,0,32,30,15);
+    shine.addColorStop(0,'rgba(255,255,255,.32)');shine.addColorStop(1,'rgba(255,255,255,0)');
+    c.fillStyle=shine;c.fill();
+    c.font='700 20px Manrope';c.fillStyle='#008fb6';c.textBaseline='middle';
+    c.fillText(title,textX,37);
+    c.font='400 15px Manrope';c.fillStyle='#354f60';c.textBaseline='alphabetic';
+    lines.forEach((text,i)=>c.fillText(text,textX,bodyBaseline+i*lineHeight));
+    texture.needsUpdate=true;
   }
-  function viewpoint(index){
+  function viewpoint(index,now){
     headsetFlight=null;gaze.reset();
-    stop=index;elapsed=0;spoken=false;window.atlasNarration?.stop();
-    const zone=zones[index],pos=zone?new THREE.Vector3(...zone.viewPosition):overview.position.clone(),aim=zone?new THREE.Vector3(...zone.viewTarget):overview.target.clone();
+    stop=index;
+    const zone=zones[index],pos=zone?landmarkCameraPosition(zone):overview.position.clone(),aim=zone?new THREE.Vector3(...zone.viewTarget):overview.target.clone();
     const direction=aim.sub(pos);anchor.rotation.set(0,Math.atan2(direction.x,-direction.z)-initialHeading,0);anchor.scale.setScalar(1);world.position.copy(pos).multiplyScalar(-1);anchor.position.copy(origin);anchor.visible=true;
-    board.visible=true;board.rotation.set(0,-initialHeading,0);board.position.set(.58,.22,-2.45).applyQuaternion(board.quaternion).add(origin);
-    paintBoard(zone?String(index+1).padStart(2,'0')+'  '+zone.name:'Hydrogen City',zone?zone.copy:'Look around the city. Use the controller trigger to advance to the next stop.');
+    arriveAtBoard(index,now);
+
   }
-  function nextStop(){if(firstPose||!session)return;if(stop+1>=zones.length){void session.end();return;}viewpoint(stop+1);}
-  function select(){
-    if(mode==='immersive-vr'){nextStop();return;}
-    if(placed||!reticle.visible)return;
+  const arPicker=new THREE.Raycaster(),arPose=new THREE.Matrix4();
+  function select(event){
+    if(mode!=='immersive-ar')return;
+    if(placed){
+      const ray=event.frame.getPose(event.inputSource.targetRaySpace,renderer.xr.getReferenceSpace());
+      if(!ray)return;
+      arPose.fromArray(ray.transform.matrix);
+      arPicker.ray.origin.setFromMatrixPosition(arPose);
+      arPicker.ray.direction.set(0,0,-1).transformDirection(arPose);
+      arPicker.camera=renderer.xr.getCamera().cameras[0];
+      if(!arPicker.camera)return;
+      const hit=arPicker.intersectObjects(gaze.group.children,false).find(h=>h.object.visible);
+      if(hit)arriveAtBoard(gaze.group.children.indexOf(hit.object),performance.now());
+      return;
+    }
+    if(!reticle.visible)return;
     anchor.position.setFromMatrixPosition(reticle.matrix);anchor.rotation.set(0,0,0);anchor.scale.setScalar(scale);world.position.set(-28,0,-9);anchor.visible=true;reticle.visible=false;placed=true;
     anchor.updateMatrixWorld(true);world.updateMatrixWorld(true);
     const bounds=[[[1,0,0],107],[[-1,0,0],164],[[0,0,1],86],[[0,0,-1],110],[[0,1,0],.4],[[0,-1,0],43]];
     arPlanes.splice(0,arPlanes.length,...bounds.map(([axis,d])=>new THREE.Plane(new THREE.Vector3(...axis),d).applyMatrix4(world.matrixWorld)));
-    move.hidden=false;message('Walk around the animated city.');
+    world.add(gaze.group,panelLayer);
+    for(const pin of gaze.group.children)pin.scale.set(11,11*128/232,1);
+    move.hidden=false;message('Tap a number to hear about that location.');
   }
   function cleanup(){
-    headsetFlight=null;headsetDot.visible=false;gaze.group.removeFromParent();gaze.reset();
-    hits?.cancel();hits=null;session=null;mode=null;pending=false;placed=false;reticle.visible=board.visible=false;
+    headsetFlight=null;headsetDot.visible=false;panelLayer.removeFromParent();gaze.group.removeFromParent();gaze.reset();
+    hits?.cancel();hits=null;session=null;mode=null;pending=false;placed=false;reticle.visible=false;hideBoard();
     window.atlasNarration?.stop();renderer.clippingPlanes=savedClip;renderer.xr.enabled=savedXR;
-    active.hidden=true;entry.hidden=false;move.hidden=true;ui.hidden=false;
-    buttons.forEach(b=>b.disabled=b.dataset.mode==='immersive-ar'&&!supported.has(b.dataset.mode));message('Choose a view.');
+    active.hidden=true;move.hidden=true;ui.hidden=true;
+    syncButtons();message('Choose a view.');
   }
   async function enter(type){
-    if(pending||session)return;pending=true;buttons.forEach(b=>b.disabled=true);
+    if(pending||session)return;pending=true;syncButtons();
     let requested;
     try{
       const ar=type==='immersive-ar';
@@ -206,9 +375,10 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
         supported.add(type);
       }
       const options=ar?{requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay'],domOverlay:{root:overlay}}:{optionalFeatures:['local-floor']};
+      
       const request=navigator.xr.requestSession(type,options);
       void window.atlasMusic?.getContext()?.resume().catch(()=>{});
-      requested=await request;leaveTour();session=requested;mode=type;firstPose=true;placed=false;elapsed=0;
+      requested=await request;leaveTour();session=requested;mode=type;firstPose=true;placed=false;
       savedClip=renderer.clippingPlanes;savedXR=renderer.xr.enabled;renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local');
       requested.addEventListener('end',cleanup,{once:true});requested.addEventListener('select',select);
       await renderer.xr.setSession(requested);
@@ -217,78 +387,86 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
         const viewer=await requested.requestReferenceSpace('viewer');const source=await requested.requestHitTestSource({space:viewer});
         if(session!==requested){source.cancel();return;}hits=source;stage.background=null;anchor.visible=false;
         message('Move your phone slowly over a flat floor. Tap when the ring appears.');
-      }else{stage.background=scene.background;message('Look around. Press the controller trigger to skip a stop.');}
-      entry.hidden=true;active.hidden=false;pending=false;
+      }else{stage.background=scene.background;message('Look around. Hold the center orb on a number until the ring fills. Nearby places open faster.');}
+      active.hidden=!ar;ui.hidden=!ar;pending=false;
     }catch(error){
       if(requested&&session===requested)await requested.end().catch(()=>{});
+      ui.hidden=true;
       pending=false;
-      buttons.forEach(b=>b.disabled=b.dataset.mode==='immersive-ar'&&!supported.has(b.dataset.mode));
+      syncButtons();
       if(type==='immersive-vr'&&error.name!=='NotAllowedError'){
         ui.hidden=true;
         if(!vrQR.open)vrQR.showModal();
         return;
       }
-      message(error.name==='NotAllowedError'?'Camera or headset access was declined. You can try again.':'This device could not start the immersive view. Try a compatible browser or explore in 3D.');
+      ui.hidden=false;message(error.name==='NotAllowedError'?'Camera or headset access was declined. You can try again.':'This device could not start the immersive view. Try a compatible browser or explore in 3D.');
     }
   }
   ui.addEventListener('beforexrselect',e=>e.preventDefault());
   ui.querySelector('.exit').onclick=()=>session?.end();
-  move.onclick=()=>{placed=false;anchor.visible=false;move.hidden=true;message('Tap a surface to place the city again.');};
-  const notice=document.createElement('div');
-  notice.className='view-notice';notice.setAttribute('role','status');document.body.append(notice);
-  let noticeTimer;
-  async function explore3D(){
-    if(session)await session.end();
-    ui.hidden=true;
-    if(!panorama.hidden)closePanorama();
-    window.atlas?.reset();
-    notice.textContent='3D city view';
-    clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>{notice.textContent='';},2000);
-    document.querySelector('#view-3d').focus();
+  move.onclick=()=>{window.atlasNarration?.stop();hideBoard();placed=false;anchor.visible=false;move.hidden=true;message('Tap a surface to place the city again.');};
+  const videoDialog=document.createElement('dialog');
+  videoDialog.className='ar-handoff';
+  videoDialog.setAttribute('aria-label','Hydrogen City 360° video');
+  videoDialog.innerHTML='<form method="dialog"><h2>Hydrogen City 360° video</h2><p role="status">The YouTube link will appear here once the video is available.</p><img hidden width="224" height="224" alt="Scan to open the Hydrogen City 360° video on YouTube"><a hidden target="_blank" rel="noopener">Watch on YouTube</a><button>Close</button></form>';
+  overlay.after(videoDialog);
+  videoButton.disabled=true;
+  videoButton.title='360° video will be available after publication';
+  async function configureVideo(){
+    try{
+      const response=await fetch('./youtube-video.json');if(!response.ok)return;
+      const {videoId}=await response.json();if(!/^[A-Za-z0-9_-]{11}$/.test(videoId||''))return;
+      const link=videoDialog.querySelector('a'),image=videoDialog.querySelector('img');
+      link.href='https://youtu.be/'+videoId;link.hidden=false;
+      videoDialog.querySelector('[role=status]').textContent='Open the 360° tour on YouTube.';
+      image.onload=()=>{image.hidden=false;videoDialog.querySelector('[role=status]').textContent='Scan to watch the 360° tour on your phone.';};
+      image.src='./assets/youtube-360-qr.png';
+      videoButton.title='Watch the 360° video';videoButton.disabled=false;
+    }catch{ /* An unpublished video has no active destination. */ }
   }
-  ui.querySelector('.flat').onclick=explore3D;
-  document.querySelector('#view-3d').onclick=explore3D;
-  for(const [id,type] of [['view-ar','immersive-ar'],['view-vr','immersive-vr']]){
-    document.getElementById(id).onclick=()=>{
-      if(type==='immersive-ar'&&!supported.has(type)&&!matchMedia('(pointer:coarse)').matches){
-        qr.showModal();
-        return;
-      }
-      ui.hidden=false;
-      if(type==='immersive-vr'||supported.has(type)){void enter(type);return;}
-      message(!isSecureContext?'Open the HTTPS site to use AR or VR.':type==='immersive-ar'?'Open this link on an AR-compatible phone to place the city on a flat surface.':'Open this link in your VR headset browser to enter the tour.');
-    };
-  }
+  videoButton.onclick=()=>videoDialog.showModal();
+  vrButton.onclick=()=>{
+    if(supported.has('immersive-vr'))void enter('immersive-vr');
+    else if(handheld)openPanorama();
+    else vrQR.showModal();
+  };
+  arButton.onclick=()=>{
+    if(supported.has('immersive-ar'))void enter('immersive-ar');else qr.showModal();
+  };
   async function detect(){
-    await Promise.all(buttons.map(async b=>{
-      const type=b.dataset.mode;
-      b.onclick=()=>enter(type);
-      if(type==='immersive-vr')b.disabled=false;
-      if(await navigator.xr?.isSessionSupported(type).catch(()=>false)){supported.add(type);b.disabled=false;}
+    arButton.disabled=vrButton.disabled=true;
+    await Promise.all(['immersive-ar','immersive-vr'].map(async type=>{
+      try{if(await navigator.xr?.isSessionSupported(type))supported.add(type);}catch{}
     }));
-    message(supported.has('immersive-ar')?'Tap Place in AR to scan your floor.':supported.size?'Choose a view.':!isSecureContext?'Open the HTTPS site to use AR or VR.':'For floor placement, open this link in a WebXR-compatible mobile browser. You can explore in 3D here.');
-    panorama.querySelector('.headset').hidden=!supported.has('immersive-vr');
+    if(appleMobile && !supported.has('immersive-ar'))installQuickLook();
+    syncButtons();
+    const target=new URLSearchParams(location.search).get('xr');
+    if(showEntry||target==='ar'||target==='vr'){
+      const tile=target==='vr'?vrButton:(quickLook||arButton);
+      const sidebar=tile.closest('aside');
+      if(sidebar && matchMedia('(max-width:900px)').matches && sidebar.dataset.open!=='true')document.querySelector('#locations-toggle').click();
+      requestAnimationFrame(()=>tile.scrollIntoView({block:'nearest'}));
+    }
   }
-  void detect();
+  void configureVideo();void detect();
   function render(now,dt,frame){
     if(!panorama.hidden&&!session){
       advanceWorld(now,dt);
       const aspect=renderer.domElement.clientWidth/Math.max(1,renderer.domElement.clientHeight);
       if(panoCamera.aspect!==aspect){panoCamera.aspect=aspect;panoCamera.updateProjectionMatrix();}
-      if(split){
+      {
         if(flight){
-          const t=Math.min(1,(now-flight.start)/900),ease=t*t*(3-2*t);
+          const t=Math.min(1,(now-flight.start)/flight.duration),ease=flightEase(t);
           panoCamera.position.lerpVectors(flight.from,flight.to,ease);
           panoCamera.quaternion.slerpQuaternions(flight.rotation,flight.endRotation,ease);
-          if(t===1)showStop(flight.index);
+          if(t===1)showStop(flight.index,now);
         }
-        const result=gaze.update(panoCamera.position,panoCamera.getWorldDirection(direction),now,panoStop);
+
+        const result=gaze.update(panoCamera.position,panoCamera.getWorldDirection(direction),now,panoStop,aimUp.set(0,1,0).applyQuaternion(panoCamera.quaternion));
+
         paintGaze(flight?0:result.progress,flight?-1:result.target);
-        if(!flight&&result.progress===1){
-          const index=result.target,zone=zones[index],destination=panoCamera.clone();
-          destination.position.fromArray(zone.viewPosition);destination.lookAt(...zone.viewTarget);
-          flight={index,start:now,from:panoCamera.position.clone(),to:destination.position,rotation:panoCamera.quaternion.clone(),endRotation:destination.quaternion};gaze.reset();
-        }
+        if(!flight&&result.progress===1)visit(result.target,now);
+        sizeBoard(panoCamera.position,now);
         panoCamera.updateMatrixWorld();stereo.update(panoCamera);
         const width=renderer.domElement.clientWidth,height=renderer.domElement.clientHeight,half=Math.floor(width/2);
         renderer.setScissorTest(true);
@@ -300,8 +478,7 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
         }finally{renderer.setScissorTest(false);renderer.setViewport(0,0,width,height);renderer.setScissor(0,0,width,height);}
         return true;
       }
-      renderer.render(scene,panoCamera);
-      return true;
+
     }
     if(!frame||!session||frame.session!==session)return false;
     advanceWorld(now,dt);const ref=renderer.xr.getReferenceSpace(),pose=ref&&frame.getViewerPose(ref);
@@ -309,28 +486,37 @@ export function createCityXR({showEntry=false,THREE,renderer,scene,zones,overvie
     if(mode==='immersive-ar'){
       if(!placed&&hits){const valid=frame.getHitTestResults(hits).map(h=>h.getPose(ref)).find(p=>p&&p.transform.matrix[5]>.90);reticle.visible=!!valid;if(valid){reticle.matrix.fromArray(valid.transform.matrix);reticle.matrixWorldNeedsUpdate=true;}}
       renderer.clippingPlanes=placed?arPlanes:[];
+      if(placed){headPoint.copy(pose.transform.position);world.worldToLocal(headPoint);sizeBoard(headPoint,now);}
     }else{
-      if(firstPose){const t=pose.transform;origin.set(t.position.x,t.position.y,t.position.z);const d=new THREE.Vector3(0,0,-1).applyQuaternion(new THREE.Quaternion(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w));initialHeading=Math.atan2(d.x,-d.z);viewpoint(-1);world.add(gaze.group);firstPose=false;}
+      if(firstPose){zones.forEach((_,i)=>loadPanelArt(i));const t=pose.transform;origin.set(t.position.x,t.position.y,t.position.z);const d=new THREE.Vector3(0,0,-1).applyQuaternion(new THREE.Quaternion(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w));initialHeading=Math.atan2(d.x,-d.z);viewpoint(-1);world.add(gaze.group,panelLayer);firstPose=false;}
       const {position,orientation}=pose.transform;
       headPoint.copy(position);headRotation.set(orientation.x,orientation.y,orientation.z,orientation.w);
       direction.set(0,0,-1).applyQuaternion(headRotation);
       headsetDot.visible=true;headsetDot.position.copy(headPoint).addScaledVector(direction,1);
+
       world.updateWorldMatrix(true,false);
+      aimUp.set(0,1,0).applyQuaternion(headRotation);
       world.worldToLocal(headPoint);worldRay.copy(direction).applyQuaternion(headRotation.copy(anchor.quaternion).invert());
-      const aim=gaze.update(headPoint,worldRay,now,stop);
+      const aim=gaze.update(headPoint,worldRay,now,stop,aimUp.applyQuaternion(headRotation));
+
       paintGaze(headsetFlight?0:aim.progress,headsetFlight?-1:aim.target);
       if(aim.progress===1&&!headsetFlight){
-        headsetFlight={index:aim.target,start:now,from:world.position.clone(),to:new THREE.Vector3(...zones[aim.target].viewPosition).negate()};
-        board.visible=false;window.atlasNarration?.stop();
+        const zone=zones[aim.target],to=landmarkCameraPosition(zone).negate();
+        const forward=new THREE.Vector3(...zone.viewTarget).add(to);
+        initialHeading=Math.atan2(direction.x,-direction.z);
+        const yaw=anchor.rotation.y,turn=Math.atan2(forward.x,-forward.z)-initialHeading-yaw;
+        headsetFlight={index:aim.target,start:now,from:world.position.clone(),to,duration:flightDuration(world.position,to),yaw,turn:Math.atan2(Math.sin(turn),Math.cos(turn))};
+        collapseBoard(now);window.atlasNarration?.stop();
       }
       if(headsetFlight){
-        const t=Math.min(1,(now-headsetFlight.start)/900);
-        world.position.lerpVectors(headsetFlight.from,headsetFlight.to,t*t*(3-2*t));
-        if(t===1){initialHeading=Math.atan2(direction.x,-direction.z);viewpoint(headsetFlight.index);}
+        const t=Math.min(1,(now-headsetFlight.start)/headsetFlight.duration),ease=flightEase(t);
+        world.position.lerpVectors(headsetFlight.from,headsetFlight.to,ease);
+        anchor.rotation.y=headsetFlight.yaw+headsetFlight.turn*ease;
+        if(t===1)viewpoint(headsetFlight.index,now);
       }
-      elapsed+=dt;
-      if(stop>=0&&!spoken&&elapsed>.3){spoken=true;void window.atlasNarration?.play(stop);}
-      if(aim.target<0&&!headsetFlight&&elapsed>(stop<0?3:6)&&!window.atlasNarration?.state.busy)nextStop();
+      sizeBoard(headPoint,now);
+
+
     }
     // Apply the physical pose only for drawing. Simulation uses original city coordinates.
     world.add(scene);
